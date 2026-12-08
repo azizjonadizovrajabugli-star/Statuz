@@ -33,6 +33,6 @@ self.addEventListener('fetch', e => {
   if (u.hostname === 'api.siat.stat.uz' || (u.hostname === 'siat.stat.uz' && u.pathname.includes('sdmx_data_'))) return e.respondWith(net(q.url));
   if (!q.url.startsWith(ROOT)) return;
   const rel = q.url.slice(ROOT.length).split(/[?#]/)[0];
-  if (/^(sw\.js|ver\.json|data\.bin|icon\.png|siat\/)/.test(rel)) return;
+  if (/^(sw\.js|ver\.json|data\.bin|icon\.png|robots\.txt|siat\/)/.test(rel)) return;
   e.respondWith(page(q, rel));
 });
