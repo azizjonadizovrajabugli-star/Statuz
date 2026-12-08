@@ -1,0 +1,25 @@
+name: SIAT raqamlari
+on:
+  schedule: [{ cron: '23 1,13 * * *' }]
+  workflow_dispatch:
+  push: { branches: [main] }
+permissions: { contents: write, pages: write }
+concurrency: { group: data }
+jobs:
+  data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: gh-pages, path: site }
+      - run: python3 siat.py site/siat
+      - name: Saqlash
+        run: |
+          cd site
+          git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add siat
+          if git diff --cached --quiet; then echo "oʻzgarish yoʻq"; else git commit -qm "SIAT raqamlari yangilandi" && git push origin HEAD:gh-pages; fi
+      - name: Havolani yangilash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh api -X POST "repos/${{ github.repository }}/pages/builds" || true
