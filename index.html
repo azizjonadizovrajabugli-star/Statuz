@@ -13,7 +13,8 @@ form,ol,.alt{margin-top:26px}
 label{display:block;font-weight:600;margin-bottom:8px}
 input{width:100%;height:56px;border:2px solid #0B2239;border-radius:14px;background:#fff;padding:0 16px;font:600 20px Onest,-apple-system,sans-serif;letter-spacing:.06em;color:#0B2239;-webkit-appearance:none}
 input:focus{outline:3px solid #0099B5;outline-offset:2px}
-button.go{width:100%;height:56px;margin-top:12px;border:0;border-radius:14px;background:#0B2239;color:#fff;font:600 18px Onest,-apple-system,sans-serif;position:relative;overflow:hidden}
+a.go{display:grid;place-items:center;text-decoration:none}
+button.go,a.go{width:100%;height:56px;margin-top:12px;border:0;border-radius:14px;background:#0B2239;color:#fff;font:600 18px Onest,-apple-system,sans-serif;position:relative;overflow:hidden}
 button.go i{position:absolute;left:0;top:0;bottom:0;width:0;background:#00728A;transition:width .2s}
 button.go span{position:relative}
 button.go:disabled{opacity:1}
@@ -43,7 +44,10 @@ body:before{content:"";position:fixed;z-index:3;left:0;right:0;top:0;height:env(
 <section id="add" hidden><p class="sub">Ilovani iPhonega qoʻshing</p>
 <ol><li><div>Pastdagi <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-label="Ulashish"><path d="M12 15V3.500M8 7l4-3.500L16 7M7 10.500H5.500V21h13V10.500H17"/></svg> belgisini bosing. Koʻrinmasa, avval <b>•••</b> ni bosing</div></li><li><div><b>На экран «Домой»</b> yoki <b>Add to Home Screen</b> ni tanlang</div></li><li><div>Ekranda chiqqan <b>Stat uz</b> belgisini oching</div></li></ol>
 <button class="alt" id="here" type="button">Qoʻshmasdan shu yerda ochish</button></section>
-<section id="app" hidden><p class="sub">Havolani Safarida oching. Bu oynadan ilovani ekranga qoʻshib boʻlmaydi</p><button class="go" id="copy" type="button"><span>Havolani nusxalash</span></button><button class="alt" id="here2" type="button">Shu yerda ochish</button></section>
+<section id="app" hidden><p class="sub">Havola Telegram yoki boshqa ilova ichida ochilgan. Avval Safarida oching</p>
+<a class="go" id="saf" style="margin-top:22px"><span>Safarida ochish</span></a><p class="sub" style="margin-top:20px">Tugma ishlamasa:</p>
+<ol style="margin-top:12px"><li><div><b>•••</b> yoki <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-label="Kompas"><circle cx="12" cy="12" r="9"/><path d="m15.500 8.500-2 5-5 2 2-5z"/></svg> belgisini bosing</div></li><li><div><b>Открыть в Safari</b> yoki <b>Open in Safari</b> ni tanlang</div></li></ol>
+<button class="alt" id="copy" type="button"><span>Havolani nusxalash</span></button></section>
 <section id="pass" hidden><p class="sub">Bu ilova taklif havolasi bilan ochiladi</p>
 <form id="f" autocomplete="off"><label for="p">Havola boʻlmasa, parol</label><input id="p" type="text" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="go" required><button class="go" id="b" type="submit"><i></i><span>Ochish</span></button><p class="msg" id="m" role="alert"></p></form></section>
 <section id="wait"><p class="sub" id="pt" role="status">Ochilmoqda…</p><div class="pb"><i id="pb"></i></div><button class="go" id="re" type="button" hidden><span>Qayta urinish</span></button></section></div>
@@ -125,7 +129,7 @@ var SUL = (function () {
 </script>
 <script>
 (function(){
- var $=function(i){return document.getElementById(i)},ua=navigator.userAgent,ios=/iPhone|iPad|iPod/.test(ua),alone=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches,inapp=ios&&!alone&&!/Safari\//.test(ua);
+ var $=function(i){return document.getElementById(i)},ua=navigator.userAgent,ios=/iPhone|iPad|iPod/.test(ua),alone=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches,inapp=ios&&!alone&&(!/Safari\//.test(ua)||!('serviceWorker'in navigator));
  /* havoladagi kalit: …/Statuz/?xxxxxxxx */
  var K=(location.search.slice(1)||location.hash.slice(1)).split('&')[0].toLowerCase();if(!/^[a-z0-9]{6,40}$/.test(K)||K==='lock')K='';
  function show(id){['add','app','pass','wait'].forEach(function(x){$(x).hidden=x!==id})}
@@ -135,7 +139,7 @@ var SUL = (function () {
  function fail(er){if(er&&er.message==='pass'){show('pass');$('m').textContent=K?'Havola eskirgan. Yangi havolani soʻrang.':'Parol notoʻgʻri. Qayta kiriting.';return}$('pt').textContent='Internet uzildi yoki ilova yuklanmadi.';$('re').hidden=false}
  function enter(){show('wait');$('re').hidden=true;if(!can()){$('pt').textContent='Bu oynada ishlamaydi. Havolani Safarida oching.';return}
   SUL.resume(prog).then(function(ok){if(ok&&go())return;if(K)return SUL.open(K,prog).then(function(){$('pt').textContent='Ochilmoqda…';if(!go())fail()},fail);show('pass')})}
- $('here').onclick=$('here2').onclick=$('re').onclick=enter;
+ $('here').onclick=$('re').onclick=enter;$('saf').href='x-safari-'+SUL.root+(K?'?'+K:'');
  $('copy').onclick=function(){var s=$('copy').querySelector('span'),u=SUL.root+(K?'?'+K:'');function ok(){s.textContent='Nusxalandi. Safariga qoʻying'}if(navigator.clipboard)navigator.clipboard.writeText(u).then(ok,function(){s.textContent=u});else s.textContent=u};
  $('p').onfocus=function(){document.body.classList.add('kb')};$('p').onblur=function(){setTimeout(function(){document.body.classList.remove('kb')},150)};
  $('f').onsubmit=function(e){e.preventDefault();var k=$('p').value.toLowerCase().replace(/[^a-z0-9]/g,'');$('p').blur();$('m').textContent='';K='';show('wait');SUL.open(k,prog).then(function(){K=k;if(!go())fail()},fail)};
