@@ -124,7 +124,15 @@ var SUL = (function () {
       });
     }).catch(function () { return 'off' });
   }
-  return { open: open, resume: resume, has: has, update: update, lock: lock, worker: worker, root: ROOT };
+  /* ilova ichidagi shifrlangan fayllar (masalan, Usturlob ovozi) uchun kalit */
+  function getKey() {
+    return idb('readonly', function (s) { return s.get('key') }).catch(function () { return null }).then(function (k) {
+      if (k) return k;
+      var K = (location.search.slice(1) || '').split('&')[0].toLowerCase(); if (!/^[a-z0-9]{6,40}$/.test(K)) return null;
+      return ver().then(function (v) { return derive(K, v).then(function (x) { return check(x, v).then(function (ok) { return ok ? x : null }) }) });
+    });
+  }
+  return { key: getKey, open: open, resume: resume, has: has, update: update, lock: lock, worker: worker, root: ROOT };
 })();
 </script>
 <script>
