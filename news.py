@@ -1,83 +1,81 @@
-"""stat.uz «Qoʻmita yangiliklari» nusxasi: news/<til>.json (oxirgi 12 ta yangilik: sarlavha, sana, rasm, qisqa matn).
-Roʻyxat sahifadan olinadi, sana va rasm har bir yangilikning oʻz sahifasidan (bir marta, keyin eslab qolinadi).
-Ochilmasa eski nusxa qoladi."""
-import html, json, os, re, sys, time, urllib.request
-OUT = sys.argv[1]; os.makedirs(OUT, exist_ok=True)
-DIAG = os.environ.get('NEWS_DIAG') == '1'
-SEC = {'uz': '/uz/matbuot-markazi/qo-mita-yangiliklar', 'en': '/en/press-center/news-of-committee'}
+"""stat.uz «Qoʻmita yangiliklari» nusxasi (Stat uz bosh sahifasi uchun).
+news/<til>.json: oxirgi 12 ta yangilik (sarlavha, havola, sana, kichik rasm); news/img/<nom>.webp: kichik rasmlar.
+Hammasi yangiliklar roʻyxati sahifasidan olinadi. Sahifa ochilmasa eski nusxa qoladi."""
+import glob, hashlib, html, io, json, os, re, sys, time, urllib.request
+OUT = sys.argv[1]; IMG = os.path.join(OUT, 'img'); os.makedirs(IMG, exist_ok=True)
+for f in glob.glob(os.path.join(OUT, '_sample*')): os.remove(f)
+SEC = {'uz': '/uz/matbuot-markazi/qo-mita-yangiliklar', 'ru': '/ru/press-tsentr/novosti-goskomstata', 'en': '/en/press-center/news-of-committee'}
 UA = {'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Mobile Safari/537.36', 'Accept-Language': 'uz,ru;q=0.8,en;q=0.6'}
 N = 12
+try:
+    from PIL import Image
+except Exception:
+    Image = None; print('Pillow yoʻq: rasmlarsiz')
 
-def get(u):
+def get(u, raw=False):
     err = ''
     for t in range(2):
         try:
             with urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=40) as r:
-                return r.status, r.read(8 << 20).decode('utf-8', 'replace')
+                b = r.read(12 << 20); return r.status, b if raw else b.decode('utf-8', 'replace')
         except Exception as e:
             err = f'{type(e).__name__}: {e}'; time.sleep(2)
     return 0, err
 
 def clean(s): return re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', s or ''))).strip()
-def absu(u): return '' if not u else u if u.startswith('http') else 'https://stat.uz' + (u if u.startswith('/') else '/' + u)
-def meta(x, *names):
-    for n in names:
-        m = re.search(r'<meta[^>]+(?:property|name|itemprop)="' + re.escape(n) + r'"[^>]+content="([^"]*)"', x) or re.search(r'<meta[^>]+content="([^"]*)"[^>]+(?:property|name|itemprop)="' + re.escape(n) + r'"', x)
-        if m and m.group(1).strip(): return html.unescape(m.group(1)).strip()
+
+def thumb(src):
+    """Kichik rasm (360×270, webp). Bir xil rasm uch tilda bitta fayl boʻladi."""
+    if not src or not Image: return ''
+    name = hashlib.sha1(src.encode()).hexdigest()[:14] + '.webp'; p = os.path.join(IMG, name)
+    if os.path.exists(p): return name
+    s, b = get('https://stat.uz' + src if src.startswith('/') else src, raw=True)
+    if s != 200: return ''
+    try:
+        im = Image.open(io.BytesIO(b)).convert('RGB'); w, h = im.size; r = 4 / 3
+        if w / h > r: c = int(h * r); im = im.crop(((w - c) // 2, 0, (w - c) // 2 + c, h))
+        else: c = int(w / r); im = im.crop((0, (h - c) // 2, w, (h - c) // 2 + c))
+        im.resize((360, 270), Image.LANCZOS).save(p, 'WEBP', quality=72, method=6); return name
+    except Exception as e:
+        print('rasm boʻlmadi', src, e); return ''
+
+MON = {w: n for n, ws in enumerate([('янв', 'jan'), ('фев', 'feb'), ('мар', 'mar'), ('апр', 'apr'), ('мая', 'май', 'may'), ('июн', 'jun'), ('июл', 'jul'), ('авг', 'aug'), ('сен', 'sep'), ('окт', 'oct'), ('ноя', 'nov'), ('дек', 'dec')], 1) for w in ws}
+def date(blk):
+    m = re.search(r'text-gray-600[^>]*>\s*([^<•]+)', blk); t = m.group(1).strip().lower() if m else ''
+    m = re.search(r'(\d{2})/(\d{2})/(\d{4})', t)
+    if m: return f'{m.group(3)}-{m.group(2)}-{m.group(1)}'
+    m = re.search(r'(\d{1,2})\s+([^\s\d]+)\s+(\d{4})', t)
+    if m:
+        n = next((v for k, v in MON.items() if m.group(2).startswith(k)), 0)
+        if n: return f'{m.group(3)}-{n:02d}-{int(m.group(1)):02d}'
     return ''
 
 def listing(x, sec):
+    bg = dict(re.findall(r"#ratio-image-(\d+)\s*\{\s*background-image:\s*url\('([^']+)'\)", x))
     out, seen = [], set()
-    for m in re.finditer(r'<a[^>]+href="(?:https://stat\.uz)?(' + re.escape(sec) + r'/(\d+)-[^"#?]*)"[^>]*>(.*?)</a>', x, re.S):
-        u, i, t = m.group(1), m.group(2), clean(m.group(3))
-        if i in seen or len(t) < 12: continue
-        seen.add(i); out.append({'id': i, 't': t, 'u': absu(u)})
+    for blk in re.split(r'itemprop="blogPost"', x)[1:]:
+        m = re.search(r'<h2[^>]*itemprop="name"[^>]*>\s*<a href="(' + re.escape(sec) + r'/(\d+)-[^"]*)"[^>]*>(.*?)</a>', blk, re.S)
+        if not m or m.group(2) in seen: continue
+        i = m.group(2); seen.add(i)
+        out.append({'id': i, 't': clean(m.group(3)), 'u': 'https://stat.uz' + m.group(1), 'd': date(blk), 'src': bg.get(i, '')})
     return out
 
-def detail(u):
-    s, x = get(u)
-    if s != 200: return {}
-    if DIAG and not detail.saved: detail.saved = True; open(os.path.join(OUT, '_sample_article.html'), 'w', encoding='utf-8').write(x)
-    d = meta(x, 'article:published_time', 'datePublished', 'dateCreated')
-    if not d:
-        m = re.search(r'<time[^>]+datetime="([^"]+)"', x) or re.search(r'(\d{2}\.\d{2}\.\d{4})', x[x.find('<body'):] if '<body' in x else x)
-        d = m.group(1) if m else ''
-    m = re.match(r'(\d{4})-(\d{2})-(\d{2})', d) or re.match(r'(\d{2})\.(\d{2})\.(\d{4})', d)
-    if m: d = '-'.join(m.groups()) if len(m.group(1)) == 4 else f'{m.group(3)}-{m.group(2)}-{m.group(1)}'
-    img = meta(x, 'og:image', 'twitter:image', 'image')
-    if not img:
-        b = x[x.find('<body'):] if '<body' in x else x
-        m = re.search(r'<img[^>]+src="([^"]+/images/[^"]+\.(?:jpe?g|png|webp))"', b, re.I)
-        img = m.group(1) if m else ''
-    desc = meta(x, 'og:description', 'description')
-    if DIAG and not detail.shown:
-        detail.shown = True
-        print('MAQOLA', u, '\n  sana:', d, '\n  rasm:', img, '\n  matn:', desc[:160])
-        for k in re.findall(r'<meta[^>]+>', x)[:40]: print('  ', k[:200])
-        for m in re.finditer(r'\d{2}\.\d{2}\.\d{4}', x): print('  sana atrofi:', clean(x[max(0, m.start() - 200):m.end() + 60])[:200]); break
-    return {'d': d if re.match(r'\d{4}-\d{2}-\d{2}$', d) else '', 'img': absu(img), 'x': clean(desc)[:300]}
-detail.shown = False; detail.saved = False
+def main():
+    used = set()
+    for lg, sec in SEC.items():
+        p = os.path.join(OUT, lg + '.json')
+        s, x = get('https://stat.uz' + sec)
+        items = listing(x, sec)[:N] if s == 200 else []
+        if not items:
+            print(f'{lg}: yangiliklar olinmadi ({s}), eski nusxa qoladi')
+            try: used.update(o.get('img', '') for o in json.load(open(p, encoding='utf-8'))['items'])
+            except Exception: pass
+            continue
+        for it in items:
+            it['img'] = thumb(it.pop('src')); used.add(it['img'])
+        json.dump({'at': int(time.time()), 'src': 'https://stat.uz' + sec, 'items': items}, open(p, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+        print(f'{lg}: {len(items)} ta yangilik, sanasi bor {sum(1 for i in items if i["d"])}, rasmi bor {sum(1 for i in items if i["img"])}')
+    for f in glob.glob(os.path.join(IMG, '*.webp')):
+        if os.path.basename(f) not in used: os.remove(f)
 
-def alt(x, lang):
-    m = re.search(r'<link[^>]+href="([^"]+)"[^>]+hreflang="' + lang, x) or re.search(r'<link[^>]+hreflang="' + lang + r'[^"]*"[^>]+href="([^"]+)"', x)
-    return re.sub(r'^https://stat\.uz', '', m.group(1)).rstrip('/') if m else ''
-
-pages = {}
-for lg in ('uz', 'en', 'ru'):
-    sec = SEC.get(lg) or alt(pages.get('uz', ''), 'ru') or alt(pages.get('en', ''), 'ru')
-    if not sec: print(f'{lg}: boʻlim topilmadi'); continue
-    s, x = get('https://stat.uz' + sec)
-    if DIAG: print(f'--- {lg} {sec} {s} {len(x)}')
-    if s != 200: print(f'{lg}: sahifa ochilmadi ({x[:80]}), eski nusxa qoladi'); continue
-    pages[lg] = x
-    if DIAG: open(os.path.join(OUT, f'_sample_list_{lg}.html'), 'w', encoding='utf-8').write(x)
-    items = listing(x, sec)[:N]
-    if not items: print(f'{lg}: roʻyxat topilmadi, eski nusxa qoladi'); continue
-    p = os.path.join(OUT, lg + '.json')
-    try: old = {o['id']: o for o in json.load(open(p, encoding='utf-8')).get('items', []) if o.get('id')}
-    except Exception: old = {}
-    for it in items:
-        o = old.get(it['id'])
-        it.update({k: o.get(k, '') for k in ('d', 'img', 'x')} if o and (o.get('d') or o.get('img')) else detail(it['u']))
-    json.dump({'at': int(time.time()), 'src': 'https://stat.uz' + sec, 'items': items}, open(p, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
-    print(f'{lg}: {len(items)} ta yangilik, sanasi bor {sum(1 for i in items if i["d"])}, rasmi bor {sum(1 for i in items if i["img"])}')
+if __name__ == '__main__': main()

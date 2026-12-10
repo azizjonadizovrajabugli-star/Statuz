@@ -15,8 +15,9 @@ jobs:
         with: { ref: gh-pages, path: site }
       - run: python3 siat.py site/siat
       - name: stat.uz yangiliklari
-        run: python3 news.py site/news || true
-        env: { NEWS_DIAG: '1' }
+        run: |
+          pip install -q pillow || true
+          python3 news.py site/news || true
       - name: Saqlash
         run: |
           cd site
