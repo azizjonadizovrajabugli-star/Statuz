@@ -33,7 +33,7 @@ self.addEventListener('fetch', e => {
   if (u.hostname === 'api.siat.stat.uz' || (u.hostname === 'siat.stat.uz' && u.pathname.includes('sdmx_data_'))) return e.respondWith(net(q.url));
   if (!q.url.startsWith(ROOT)) return;
   const rel = q.url.slice(ROOT.length).split(/[?#]/)[0];
-  if (/^(sw\.js|ver\.json|data\.bin|icon\.png|robots\.txt|siat\/)/.test(rel)) return;
+  if (/^(sw\.js|ver\.json|data\.bin|icon\.png|robots\.txt|siat\/|news\/)/.test(rel)) return;
   /* Usturlob ovozi: bir marta yuklangani telefonda qoladi (fayllar shifrlangan) */
   if (/^voice\/[0-9a-f]{40}\.bin$/.test(rel)) return e.respondWith(caches.open('su-voice').then(c => c.match(q.url).then(h => h || fetch(q.url).then(r => { if (r.ok) c.put(q.url, r.clone()); return r }))));
   e.respondWith(page(q, rel));
