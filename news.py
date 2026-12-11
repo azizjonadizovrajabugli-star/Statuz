@@ -24,18 +24,23 @@ def get(u, raw=False):
 
 def clean(s): return re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', s or ''))).strip()
 
-def thumb(src):
-    """Kichik rasm (360×270, webp). Bir xil rasm uch tilda bitta fayl boʻladi."""
+RAW = {}
+def thumb(src, big=False):
+    """Kichik rasm 360×270 (4:3) yoki katta rasm 720×405 (16:9, bosh sahifadagi asosiy yangilik uchun), webp.
+    Bir xil rasm uch tilda bitta fayl boʻladi."""
     if not src or not Image: return ''
-    name = hashlib.sha1(src.encode()).hexdigest()[:14] + '.webp'; p = os.path.join(IMG, name)
+    name = hashlib.sha1(src.encode()).hexdigest()[:14] + ('L' if big else '') + '.webp'; p = os.path.join(IMG, name)
     if os.path.exists(p): return name
-    s, b = get('https://stat.uz' + src if src.startswith('/') else src, raw=True)
-    if s != 200: return ''
+    if src not in RAW:
+        s, b = get('https://stat.uz' + src if src.startswith('/') else src, raw=True)
+        RAW[src] = b if s == 200 else None
+    b = RAW[src]
+    if not b: return ''
     try:
-        im = Image.open(io.BytesIO(b)).convert('RGB'); w, h = im.size; r = 4 / 3
+        im = Image.open(io.BytesIO(b)).convert('RGB'); w, h = im.size; r = 16 / 9 if big else 4 / 3
         if w / h > r: c = int(h * r); im = im.crop(((w - c) // 2, 0, (w - c) // 2 + c, h))
         else: c = int(w / r); im = im.crop((0, (h - c) // 2, w, (h - c) // 2 + c))
-        im.resize((360, 270), Image.LANCZOS).save(p, 'WEBP', quality=72, method=6); return name
+        im.resize((720, 405) if big else (360, 270), Image.LANCZOS).save(p, 'WEBP', quality=74 if big else 72, method=6); return name
     except Exception as e:
         print('rasm boʻlmadi', src, e); return ''
 
@@ -68,11 +73,14 @@ def main():
         items = listing(x, sec)[:N] if s == 200 else []
         if not items:
             print(f'{lg}: yangiliklar olinmadi ({s}), eski nusxa qoladi')
-            try: used.update(o.get('img', '') for o in json.load(open(p, encoding='utf-8'))['items'])
+            try:
+                for o in json.load(open(p, encoding='utf-8'))['items']: used.update((o.get('img', ''), o.get('big', '')))
             except Exception: pass
             continue
-        for it in items:
-            it['img'] = thumb(it.pop('src')); used.add(it['img'])
+        for n, it in enumerate(items):
+            src = it.pop('src'); it['img'] = thumb(src); used.add(it['img'])
+            if n < 3:
+                it['big'] = thumb(src, True); used.add(it['big'])
         json.dump({'at': int(time.time()), 'src': 'https://stat.uz' + sec, 'items': items}, open(p, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
         print(f'{lg}: {len(items)} ta yangilik, sanasi bor {sum(1 for i in items if i["d"])}, rasmi bor {sum(1 for i in items if i["img"])}')
     for f in glob.glob(os.path.join(IMG, '*.webp')):
