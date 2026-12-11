@@ -14,11 +14,11 @@ jobs:
       - uses: actions/checkout@v4
         with: { ref: gh-pages, path: site }
       - run: python3 siat.py site/siat
-      - name: stat.uz yangiliklari
+      - name: stat.uz yangiliklari va nashrlari
         run: |
           pip install -q pillow || true
           python3 news.py site/news || true
-          python3 probe.py site/news || true
+          python3 pub.py site/news || true
       - name: Saqlash
         run: |
           cd site
