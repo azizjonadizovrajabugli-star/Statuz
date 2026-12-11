@@ -18,6 +18,7 @@ jobs:
         run: |
           pip install -q pillow || true
           python3 news.py site/news || true
+          python3 probe.py site/news || true
       - name: Saqlash
         run: |
           cd site
